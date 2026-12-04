@@ -163,7 +163,7 @@ struct Scene
     int hour;
     bool playing;
     bool online;
-    int extra; // 1 keyboard, 2 menu, 3 vis full, 4 screen off
+    int extra; // 1 keyboard, 2 menu, 3 vis full, 4 screen off, 5 background player active
 };
 
 int main()
@@ -190,6 +190,8 @@ int main()
         {"18_aero_fm_day.ppm", TH_AERO, PG_FM, 13, true, false, 0},
         {"19_msn_chat.ppm", TH_MSN, PG_CHAT, 15, true, true, 0},
         {"20_yahoo_radio.ppm", TH_YAHOO, PG_RADIO, 17, true, false, 0},
+        {"21_aero_radio_background.ppm", TH_AERO, PG_RADIO, 15, false, false, 5},
+        {"22_aero_settings_background.ppm", TH_AERO, PG_SETTINGS, 15, false, false, 5},
     };
     for (const Scene &s : scenes)
     {
@@ -233,7 +235,8 @@ int main()
             slsk->debug_add_transfer("dj_kat", "@@m\\Daft Punk\\04 - Harder Better.mp3", 9400000, 4100000, Xfer::Transferring);
             slsk->debug_add_transfer("slskfan", "@@m\\Justice\\Genesis.mp3", 7600000, 0, Xfer::Queued);
         }
-        App *app = new App(*player, *browser, *slsk);
+        BgPlayer *bg = new BgPlayer();
+        App *app = new App(*player, *bg, *browser, *slsk);
         app->debug_setup(s.theme, s.page, static_cast<float>(s.hour));
         app->debug_fake_audio(0x1234u + static_cast<unsigned>(s.hour));
         app->frame(pad); // pull station snapshot
@@ -246,6 +249,17 @@ int main()
                                  "Com Truise - Brokendate.mp3"};
             for (auto *l : loc)
                 app->debug_add_local(l);
+        }
+        if (s.extra == 5)
+        {
+            BgStatus bs;
+            bs.reachable = true;
+            bs.state = PlayState::Playing;
+            bs.kbps = 128;
+            std::snprintf(bs.ip, sizeof(bs.ip), "192.168.1.42");
+            std::snprintf(bs.station, sizeof(bs.station), "Nightride FM");
+            std::snprintf(bs.title, sizeof(bs.title), "Gunship - Tech Noir");
+            bg->debug_set_status(bs);
         }
         if (s.extra == 2)
             app->debug_open_menu();

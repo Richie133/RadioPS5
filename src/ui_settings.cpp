@@ -27,7 +27,7 @@ void App::draw_settings(Draw &d, const Rect &c) noexcept
     Rect gal{c.x + pad, c.y + pad, 900, c.h - 2 * pad};
     panel(d, gal, "Themes");
     int cw = (gal.w - 4 * 20) / 3;
-    int chh = (gal.h - 60 - 4 * 16) / 3;
+    int chh = (gal.h - 60 - 4 * 16 - 96) / 3;
     for (int i = 0; i < TH_COUNT; ++i)
     {
         const Theme &t = theme(i);
@@ -61,7 +61,7 @@ void App::draw_settings(Draw &d, const Rect &c) noexcept
     }
 
     // ---- options ----
-    Rect opt{gal.x + gal.w + pad, c.y + pad, c.x + c.w - pad - (gal.x + gal.w + pad), 400};
+    Rect opt{gal.x + gal.w + pad, c.y + pad, c.x + c.w - pad - (gal.x + gal.w + pad), 370};
     panel(d, opt, "Options");
     int x = opt.x + 18, y = opt.y + 48, w = opt.w - 36;
     button(d, ID_S_DAYNIGHT, Rect{x, y, w, 46}, kDayNightLabel[cfg_.daynight]);
@@ -78,14 +78,18 @@ void App::draw_settings(Draw &d, const Rect &c) noexcept
     field(d, ID_S_COUNTRY, Rect{x + w / 2 + 80, y, w / 2 - 88, 44}, cfg_.country, "US");
     y += 58;
     button(d, ID_S_SCREENOFF, Rect{x, y, w, 46}, "Screen off - keep music playing (R3)");
-    y += 58;
+    y += 54;
     char tz[96];
     std::snprintf(tz, sizeof(tz), "Console time %02d:%02d - %s", now_.hour, now_.minute,
                   amb_.night > 128 ? "night palette" : (amb_.dusk > 100 ? "golden hour" : "day palette"));
     d.text_fit(x, y + 4, tz, w, p.text_dim, F_SMALL);
 
+    // ---- background player ----
+    Rect bgp{opt.x, opt.y + opt.h + pad, opt.w, 186};
+    draw_bg_panel(d, bgp);
+
     // ---- soulseek account ----
-    Rect acc{opt.x, opt.y + opt.h + pad, opt.w, 290};
+    Rect acc{opt.x, bgp.y + bgp.h + pad, opt.w, c.y + c.h - pad - (bgp.y + bgp.h + pad)};
     panel(d, acc, "Soulseek account");
     y = acc.y + 48;
     d.text(x, y + 10, "User", p.text, F_BODY);
@@ -102,19 +106,14 @@ void App::draw_settings(Draw &d, const Rect &c) noexcept
     toggle(d, ID_S_SLSK_AUTO, Rect{x + 196, y + 2, w - 196, 44}, "Sign in at startup", cfg_.slsk_auto);
     d.text_fit(x, acc.y + acc.h - 26, slsk_.status(), w, slsk_.server_state() == Server::Failed ? hex(0xd04040) : p.text_dim, F_SMALL);
 
-    // ---- about ----
-    Rect ab{opt.x, acc.y + acc.h + pad, opt.w, c.y + c.h - pad - (acc.y + acc.h + pad)};
-    panel(d, ab, "About RadioPS5 (beta)");
+    // ---- about (bottom of the gallery) ----
     const char *lines[] = {
-        "Unofficial, AI-assisted PS5 homebrew. Not affiliated with Sony or any service below.",
-        "Stations: radio-browser.info (community run - please support them).",
-        "Visualizations ported from VLC media player (VideoLAN, GPL).",
-        "Soulseek protocol per the Nicotine+ docs. Support slsknet.org.",
-        "MP3: minimp3 (CC0). FLAC: dr_flac. Font: DejaVu Sans.",
-        "Only download music you have the right to.",
+        "RadioPS5 (beta) - unofficial, AI-assisted PS5 homebrew. Not affiliated with Sony or the services below.",
+        "Stations: radio-browser.info - visuals ported from VLC (GPL) - Soulseek per the Nicotine+ docs (support slsknet.org).",
+        "minimp3 (CC0), dr_flac, DejaVu Sans. Only download music you have the right to.",
     };
-    for (int i = 0; i < 6; ++i)
-        d.text_fit(x, ab.y + 40 + i * 21, lines[i], w, i == 0 ? p.text : p.text_dim, F_SMALL);
+    for (int i = 0; i < 3; ++i)
+        d.text_fit(gal.x + 20, gal.y + gal.h - 84 + i * 24, lines[i], gal.w - 40, i == 0 ? p.text : p.text_dim, F_SMALL);
     (void)settings_sel_;
 }
 

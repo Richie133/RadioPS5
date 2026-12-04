@@ -93,6 +93,10 @@ ps5-native-app-boilerplate (BlackBearReloaded, GPL-3.0-or-later): the build
 system, runtime shim and tooling under `tooling/`, `tools/`, `runtime/` and
 `Makefile`.
 
+The background player payload (`daemon/`, built as `radiops5d.elf`) uses the
+same RadioPS5 audio code and is built with the ps5-payload-sdk (John Törnblom
+and contributors, GPL-3.0-or-later and others, see the SDK).
+
 Third-party code and data:
 
 - **VLC media player** visualization module (`modules/visualization/visual`:

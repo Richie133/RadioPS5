@@ -28,6 +28,7 @@ enum WidgetId : int
     ID_R_GENRES,
     ID_R_CATBTN = 230, // +category
     ID_R_SEND = 240,
+    ID_R_BG = 241,
 
     ID_FM_DIAL = 300,
     ID_FM_SEEKDN,
@@ -76,6 +77,10 @@ enum WidgetId : int
     ID_S_SLSK_GO,
     ID_S_SLSK_AUTO,
     ID_S_SCREENOFF,
+    ID_S_BG_ALWAYS,
+    ID_S_BG_NOTIFY,
+    ID_S_BG_HANDOFF,
+    ID_S_BG_STOP,
 };
 
 enum Glyph : int

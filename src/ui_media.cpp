@@ -122,6 +122,16 @@ void App::play_local(int index) noexcept
     char *dot = std::strrchr(title, '.');
     if (dot)
         *dot = '\0';
+    if (cfg_.bg_always || bg_on())
+    {
+        bg_.set_notify(cfg_.bg_notify);
+        bg_.play_file(local_[index].path, title);
+        player_.stop();
+        playing_local_ = -1;
+        return;
+    }
+    if (bg_on())
+        bg_.stop();
     player_.play_file(local_[index].path, title);
     last_play_gen_ = player_.generation();
 }
@@ -199,7 +209,7 @@ void App::draw_vis(Draw &d, const Rect &c) noexcept
     Rect side{stage.x + stage.w + pad, stage.y, 440 - pad, stage.h};
     now_playing_box(d, Rect{side.x, side.y, side.w, 140}, true);
     int by = side.y + 156;
-    PlayState ps = player_.state();
+    PlayState ps = np_state();
     int bx = side.x + (side.w - (4 * 74 - 10)) / 2;
     icon_button(d, ID_R_PREV, Rect{bx, by, 64, 64}, G_PREV);
     icon_button(d, ID_R_PLAY, Rect{bx + 74, by, 64, 64}, ps == PlayState::Playing || ps == PlayState::Buffering ? G_PAUSE : G_PLAY, true);
@@ -238,7 +248,7 @@ void App::draw_winamp(Draw &d, const Rect &c) noexcept
     Rect lcd{mw.x + 20, mw.y + 20, 300, 130};
     d.fill(lcd, hex(0x000000));
     d.frame(lcd, hex(0x50506a));
-    PlayState ps = player_.state();
+    PlayState ps = np_state();
     char t[16];
     fmt_time(player_.played_ms(), t, sizeof(t));
     glyph(d, lcd.x + 22, lcd.y + 30, 18, ps == PlayState::Playing ? G_PLAY : ps == PlayState::Paused ? G_PAUSE : G_STOP, hex(0x00e000));
@@ -246,7 +256,7 @@ void App::draw_winamp(Draw &d, const Rect &c) noexcept
     vis_.draw(d, Rect{lcd.x + 10, lcd.y + 74, lcd.w - 20, 50}, VIS_SPECTRUM, th_->vis);
     // Scrolling title.
     char st[160], title[256], line[440];
-    player_.info(st, sizeof(st), title, sizeof(title), nullptr, 0);
+    np_info(st, sizeof(st), title, sizeof(title), nullptr, 0);
     std::snprintf(line, sizeof(line), "%s%s%s  ***  ", st[0] ? st : "RadioPS5", title[0] ? " - " : "", title);
     Rect marquee{mw.x + 340, mw.y + 24, mw.w - 360, 34};
     d.fill(marquee, hex(0x000000));
@@ -506,7 +516,7 @@ void App::draw_library(Draw &d, const Rect &c) noexcept
         d.fill(row, sel ? (lf ? p.sel : mix(p.list, p.sel, 110)) : ((idx & 1) ? p.list_alt : p.list));
         std::uint32_t tc = sel && lf ? p.sel_text : p.text;
         if (idx == playing_local_)
-            glyph(d, row.x + 18, row.y + rh / 2, 16, player_.state() == PlayState::Playing ? G_NOTE : G_PAUSE, sel && lf ? tc : p.accent);
+            glyph(d, row.x + 18, row.y + rh / 2, 16, np_state() == PlayState::Playing ? G_NOTE : G_PAUSE, sel && lf ? tc : p.accent);
         d.text_fit(row.x + 36, row.y + 9, f.name, widths[0] - 42, tc, idx == playing_local_ ? F_BOLD : F_BODY);
         const char *ext = std::strrchr(f.name, '.');
         d.text(row.x + widths[0] + 10, row.y + 10, ext ? ext + 1 : "", sel && lf ? tc : p.text_dim, F_SMALL);
@@ -535,7 +545,7 @@ void App::draw_library(Draw &d, const Rect &c) noexcept
         d.text(right.x + right.w - 120, right.y + 148, line, p.text_dim, F_SMALL);
     }
     int by = right.y + 180;
-    PlayState ps = player_.state();
+    PlayState ps = np_state();
     int bx = right.x + (right.w - (4 * 74 - 10)) / 2;
     icon_button(d, ID_R_PREV, Rect{bx, by, 64, 64}, G_PREV);
     icon_button(d, ID_R_PLAY, Rect{bx + 74, by, 64, 64}, ps == PlayState::Playing ? G_PAUSE : G_PLAY, true);

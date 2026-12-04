@@ -110,7 +110,19 @@ void App::play_station(const Station &s) noexcept
     playing_local_ = -1;
     track_log_.clear();
     last_title_[0] = '\0';
-    player_.play_stream(s.url, s.name);
+    if ((cfg_.bg_always || bg_on()) && page_ != PG_FM)
+    {
+        bg_.set_notify(cfg_.bg_notify);
+        bg_.set_volume(player_.volume());
+        bg_.play_url(s.url, s.name);
+        player_.stop();
+    }
+    else
+    {
+        if (bg_on())
+            bg_.stop(); // never two streams at once
+        player_.play_stream(s.url, s.name);
+    }
     browser_.count_click(s.uuid);
     // Recently played: move to front, cap 30.
     for (std::size_t i = 0; i < recent_.size(); ++i)
@@ -210,7 +222,7 @@ void App::draw_radio(Draw &d, const Rect &c) noexcept
     now_playing_box(d, np, false);
     int by = np.y + np.h + 16;
     int bx = right.x + (right.w - (5 * 74 - 10)) / 2;
-    PlayState ps = player_.state();
+    PlayState ps = np_state();
     icon_button(d, ID_R_PREV, Rect{bx, by, 64, 64}, G_PREV);
     icon_button(d, ID_R_PLAY, Rect{bx + 74, by, 64, 64},
                 ps == PlayState::Playing || ps == PlayState::Buffering ? G_PAUSE : G_PLAY, true);
@@ -225,8 +237,12 @@ void App::draw_radio(Draw &d, const Rect &c) noexcept
     char vol[32];
     std::snprintf(vol, sizeof(vol), "Volume %d%%  (L2/R2)", player_.volume());
     d.text(right.x + 64, vy + 38, vol, p.text_dim, F_SMALL);
+    // Hand off to the background player so music continues in games.
+    char bgl[64];
+    std::snprintf(bgl, sizeof(bgl), "%s", bg_on() ? "Background player: on" : bg_.launching() ? "Starting background player..." : "Keep playing in games");
+    button(d, ID_R_BG, Rect{right.x, vy + 66, right.w, 48}, bgl, bg_on());
     // Station details.
-    Rect info{right.x, vy + 74, right.w, right.y + right.h - (vy + 74)};
+    Rect info{right.x, vy + 126, right.w, right.y + right.h - (vy + 126)};
     panel(d, info, "Station info");
     if (has_current_)
     {
@@ -278,7 +294,7 @@ void App::draw_radio(Draw &d, const Rect &c) noexcept
         std::uint32_t dc = sel && lf ? mix(p.sel_text, p.sel, 80) : p.text_dim;
         int x = row.x;
         if (playing)
-            glyph(d, x + 22, row.y + 20, 18, player_.state() == PlayState::Playing ? G_NOTE : G_PAUSE, sel && lf ? tc : p.accent);
+            glyph(d, x + 22, row.y + 20, 18, np_state() == PlayState::Playing ? G_NOTE : G_PAUSE, sel && lf ? tc : p.accent);
         else if (is_favorite(s.url))
             glyph(d, x + 22, row.y + 20, 18, G_STAR, hex(0xf2b01e));
         x += w0;
@@ -321,8 +337,8 @@ void App::draw_radio_messenger(Draw &d, const Rect &c, bool yahoo) noexcept
 {
     const Palette &p = pal_;
     char st[160], title[256], err[160];
-    player_.info(st, sizeof(st), title, sizeof(title), err, sizeof(err));
-    PlayState ps = player_.state();
+    np_info(st, sizeof(st), title, sizeof(title), err, sizeof(err));
+    PlayState ps = np_state();
 
     // ---- contact list column ----
     Rect left{c.x + 10, c.y + 10, 600, c.h - 20};
@@ -621,7 +637,7 @@ void App::draw_fm(Draw &d, const Rect &c) noexcept
     auto fx = [&](int f10) { return sx0 + (f10 - 875) * (sx1 - sx0) / (1080 - 875); };
     d.text(dial.x + 18, dial.y + 16, "FM", dial_ink, F_TITLE);
     d.text(dial.x + 18, dial.y + 48, "MHz", dial_ink, F_SMALL);
-    d.text(dial.x + dial.w - 120, dial.y + 16, "STEREO", player_.state() == PlayState::Playing && fm_tuned_ >= 0 ? (radio ? hex(0xc2401c) : p.accent2) : mix(dial_ink, dial_bg, 180), F_BOLD);
+    d.text(dial.x + dial.w - 120, dial.y + 16, "STEREO", np_state() == PlayState::Playing && fm_tuned_ >= 0 ? (radio ? hex(0xc2401c) : p.accent2) : mix(dial_ink, dial_bg, 180), F_BOLD);
     for (int f = 880; f <= 1080; f += 2)
     {
         int x = fx(f);
@@ -691,7 +707,7 @@ void App::draw_fm(Draw &d, const Rect &c) noexcept
     d.text(lcd.x + lcd.w - 140, lcd.y + 80, "SIGNAL", mix(p.lcd_text, p.lcd_bg, 80), F_SMALL);
     // Station (PS) and RadioText (ICY title).
     char st[160], title[256];
-    player_.info(st, sizeof(st), title, sizeof(title), nullptr, 0);
+    np_info(st, sizeof(st), title, sizeof(title), nullptr, 0);
     const char *ps_name = fm_tuned_ >= 0 && fm_tuned_ < static_cast<int>(dial_.size()) ? dial_[fm_tuned_].st.name : (sig ? "" : "- no signal -");
     d.text_fit(lcd.x + 24, lcd.y + 108, ps_name, lcd.w - 48, p.lcd_text, F_TITLE);
     // Scrolling RDS text.

@@ -40,6 +40,8 @@ RUNTIME_INPUTS := tools/rebuild-libc.sh \
 	$(wildcard tooling/native/runtime/*.txt)
 HOST_UNIT_TEST := build/tests/demo_renderer_tests
 
+
+.PHONY: daemon
 .PHONY: all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list assets-check format format-check tidy lint check ffpkg ffpfsc packages deploy undeploy clean distclean help
 
 all: app
@@ -108,9 +110,13 @@ $(RUNTIME): $(RUNTIME_INPUTS)
 	@printf '%s\n' '==> [libc] Generating the missing or outdated runtime'
 	@bash tools/rebuild-libc.sh
 
-app: $(RUNTIME)
+daemon:
+	@bash tools/build-daemon.sh
+
+app: $(RUNTIME) daemon
 	@printf '%s\n' '==> [app] Compiling, linking, signing, and assembling the app folder'
 	@bash tools/build.sh Folder
+	@cp build/daemon/radiops5d.elf dist/radiops5d.elf
 
 ffpkg: $(RUNTIME)
 	@printf '%s\n' '==> [ffpkg] Building the app folder and UFS2 image'

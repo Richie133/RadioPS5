@@ -8,6 +8,7 @@
  * visualizations, and Soulseek search, chat rooms and downloads.
  */
 #include "audio.hpp"
+#include "bgplayer.hpp"
 #include "platform.hpp"
 #include "radiobrowser.hpp"
 #include "slsk.hpp"
@@ -25,11 +26,13 @@ namespace rps
     notify("RadioPS5 (beta) - an AI-assisted homebrew port. Support radio-browser.info, VLC and Soulseek!");
 
     static Player player;
+    static BgPlayer bg;
     static RadioBrowser browser;
     static SlskClient slsk;
     player.start();
     browser.start();
-    static App app(player, browser, slsk);
+    bg.start();
+    static App app(player, bg, browser, slsk);
     app.init();
 
     PadState pad;

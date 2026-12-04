@@ -687,6 +687,10 @@ void Player::decode_loop() noexcept
             continue;
         }
         cmd_gen_ = 0;
+        // Wait for the audio thread to drop the previous track's samples before
+        // decoding, or a fast decode (short file) could be flushed away.
+        for (int i = 0; i < 100 && flush_ack_ != flush_req_ && gen == gen_; ++i)
+            sleep_ms(2);
         if (is_file_)
         {
             run_file(gen);
@@ -728,6 +732,7 @@ void Player::audio_loop() noexcept
     std::int16_t grain[kAudioGrain * 2];
     std::int16_t visg[kAudioGrain * 2];
     int flush_seen = flush_req_;
+    flush_ack_ = flush_seen;
     int vis_pos = 0;
     Rng rng;
     float hiss_l = 0.f, hiss_r = 0.f;
@@ -738,6 +743,7 @@ void Player::audio_loop() noexcept
         {
             flush_seen = flush_req_;
             __atomic_store_n(&ring_r_, ring_w_, __ATOMIC_RELEASE);
+            flush_ack_ = flush_seen;
         }
         PlayState st = state();
         std::size_t fill = ring_fill();

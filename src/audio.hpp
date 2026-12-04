@@ -161,6 +161,7 @@ class Player
     volatile int src_rate_ = 0;
     volatile int audio_ok_ = 0;
     volatile int flush_req_ = 0;
+    volatile int flush_ack_ = 0; // audio thread has applied flush_req_
     volatile int prebuffer_ = 0;
     volatile std::uint64_t played_frames_ = 0;
     volatile std::uint64_t duration_ms_ = 0;

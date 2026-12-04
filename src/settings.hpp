@@ -22,6 +22,8 @@ struct Settings
     bool mp3_only = true;
     bool clock24 = false;
     bool slsk_auto = false;
+    bool bg_always = false; // route playback through the background player
+    bool bg_notify = true;  // song pop-ups from the background player
     char country[4] = "US";
     char slsk_user[64] = {};
     char slsk_pass[64] = {};

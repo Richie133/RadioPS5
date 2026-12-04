@@ -54,9 +54,13 @@ Title ID: **PPSA99480** · License: **GPL‑3.0‑or‑later**
   always‑day / always‑night in Settings).
 - **Custom on‑screen keyboard** — themed, with accents and symbols, so every
   field works with a DualSense.
-- **Background play** — audio runs on its own thread, so music keeps playing
-  while you browse, chat or download; **Screen off** (R3) blanks the display
-  while the music continues.
+- **Music while you play games** — hand playback to the **background player**
+  (a small payload that runs as its own process) and start any game: the radio
+  keeps going, song changes pop up as PS5 notifications, and a **phone remote**
+  at `http://<your-ps5-ip>:9037` lets you change station mid-game.
+- **Background play** inside the app too — music keeps playing while you
+  browse, chat or download; **Screen off** (R3) blanks the display while the
+  music continues.
 - A Windows 7‑style **taskbar** with a start menu, now playing ticker, volume
   and clock.
 
@@ -73,6 +77,26 @@ Title ID: **PPSA99480** · License: **GPL‑3.0‑or‑later**
 RadioPS5 needs network access. Settings, favorites and downloads are stored in
 `/data/RadioPS5/` (falls back to `/download0/RadioPS5/`); downloads go to
 `/data/RadioPS5/Downloads/`.
+
+## Music while gaming (background player)
+
+<p align="center"><img src="docs/screenshots/background-player.png" width="70%" alt="Background player handed off"></p>
+
+1. Play a station (or a song from your Library) in RadioPS5.
+2. Choose **Keep playing in games** (Radio page, Start menu, or Settings ->
+   *Music while gaming*). RadioPS5 sends its background player
+   (`radiops5d.elf`) to your payload loader on **port 9021** and hands the
+   music over.
+3. Start any game. The music continues, and new songs pop up as notifications.
+4. To change station mid-game, open **`http://<your-ps5-ip>:9037`** on your
+   phone (the address is shown in RadioPS5 and in a notification). It lists
+   your favorites, recently played stations and downloaded songs.
+
+Turn on **Always play in background** in Settings to route all playback through
+the background player. **Stop background music** (or Stop) ends it. If the
+app can't reach a loader on port 9021, load **`radiops5d.elf`** (attached to
+each release) with your payload loader yourself; it's a one-instance service.
+The phone remote has no password, so anyone on your home network can use it.
 
 ## Controls
 
@@ -102,9 +126,9 @@ RadioPS5 needs network access. Settings, favorites and downloads are stored in
 - **Soulseek** connects download‑only — it shares nothing from your console.
   A username that isn't taken yet is registered by the Soulseek server on
   first sign‑in. Downloads depend on the other user being reachable.
-- **Background play** works while you use other parts of the app. Whether audio
-  continues when you leave the app for the PS5 home screen depends on the
-  system and loader — untested so far.
+- **Music while gaming** needs a payload loader listening on port 9021
+  (e.g. elfldr / etaHEN). It hasn't been tested on hardware yet: if a game
+  takes over the audio, please open an issue with your firmware and loader.
 
 ## Build from source
 
@@ -116,7 +140,9 @@ make            # fetches the ps5-payload SDK + zlib, builds the libc shim and a
 ```
 
 The deployable title is written to `dist/PPSA99480/`; package it for release as
-a zip of that folder (`PPSA99480.zip`). Deploy to a running console over FTP
+a zip of that folder (`PPSA99480.zip`). `make` also builds the background
+player payload with the same SDK (`tools/build-daemon.sh`), embeds it in the
+app, and copies it to `dist/radiops5d.elf`. Deploy to a running console over FTP
 with `make deploy PS5_HOST=<ip>`.
 
 Generated files are committed, so the PS5 build needs no Python packages:
@@ -126,6 +152,8 @@ and BC7 backgrounds from `scripts/make_assets.py` (Pillow + NumPy).
 Host tools (not part of the PS5 build):
 
 - `scripts/host_preview.cpp` renders every theme and page to images.
+- `tests/host_bg_test.cpp` launches the background player through a fake
+  payload loader and drives it like the app does.
 - `tests/host_audio_test.cpp` runs the streaming pipeline (HTTP, ICY metadata,
   playlists, redirects, MP3/FLAC decoding, resampling, JSON) against a local
   test server.
@@ -142,6 +170,8 @@ src/radiobrowser.*   radio-browser.info client      src/json.*  small JSON reade
 src/visual.*         VLC visualization port         src/slsk.*  Soulseek protocol
 src/keyboard.*       on-screen keyboard             src/gfx.*   2D drawing + AA text
 src/platform.*       VideoOut, pad, audio out, threads, clock, files
+src/bgplayer.*       client for the background player     src/ui_bg.cpp  hand-off routing
+daemon/              radiops5d background player payload (HTTP control + phone remote)
 ```
 
 ## Credits & please support the projects

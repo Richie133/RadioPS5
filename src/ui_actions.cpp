@@ -135,7 +135,7 @@ void App::activate(int id) noexcept
         return;
     }
 
-    PlayState ps = player_.state();
+    PlayState ps = np_state();
     switch (id)
     {
     // ---- radio ----
@@ -166,8 +166,27 @@ void App::activate(int id) noexcept
         else
             edit(ID_R_SEARCH, "Search radio-browser.info", radio_query_, sizeof(radio_query_), false);
         break;
+    case ID_R_BG:
+    case ID_S_BG_HANDOFF:
+        handoff();
+        break;
+    case ID_S_BG_STOP:
+        bg_.stop();
+        break;
+    case ID_S_BG_ALWAYS:
+        cfg_.bg_always = !cfg_.bg_always;
+        save();
+        break;
+    case ID_S_BG_NOTIFY:
+        cfg_.bg_notify = !cfg_.bg_notify;
+        if (bg_.reachable())
+            bg_.set_notify(cfg_.bg_notify);
+        save();
+        break;
     case ID_R_PLAY:
-        if (ps == PlayState::Playing || ps == PlayState::Buffering || ps == PlayState::Paused)
+        if (bg_on())
+            bg_.toggle_pause();
+        else if (ps == PlayState::Playing || ps == PlayState::Buffering || ps == PlayState::Paused)
             player_.toggle_pause();
         else if (has_current_)
             play_station(current_);
@@ -176,6 +195,7 @@ void App::activate(int id) noexcept
         break;
     case ID_R_STOP:
         player_.stop();
+        bg_.stop();
         fm_tuned_ = -1;
         break;
     case ID_R_PREV:
@@ -195,11 +215,11 @@ void App::activate(int id) noexcept
             toggle_favorite(current_);
         break;
     case ID_R_VOLDN:
-        player_.set_volume(player_.volume() - 5);
+        set_vol(player_.volume() - 5);
         cfg_.volume = player_.volume();
         break;
     case ID_R_VOLUP:
-        player_.set_volume(player_.volume() + 5);
+        set_vol(player_.volume() + 5);
         cfg_.volume = player_.volume();
         break;
 

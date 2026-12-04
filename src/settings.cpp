@@ -88,6 +88,10 @@ void settings_load(Settings &s) noexcept
                 s.clock24 = std::atoi(val) != 0;
             else if (!std::strcmp(k, "slsk_auto"))
                 s.slsk_auto = std::atoi(val) != 0;
+            else if (!std::strcmp(k, "bg_always"))
+                s.bg_always = std::atoi(val) != 0;
+            else if (!std::strcmp(k, "bg_notify"))
+                s.bg_notify = std::atoi(val) != 0;
             else if (!std::strcmp(k, "country"))
                 copy_str(s.country, sizeof(s.country), val);
             else if (!std::strcmp(k, "slsk_user"))
@@ -114,10 +118,10 @@ void settings_save(const Settings &s) noexcept
     int n = std::snprintf(buf, sizeof(buf),
                           "theme=%d\ndaynight=%d\nvis=%d\nvolume=%d\nfm=%d\nfm_static=%d\nmp3_only=%d\n"
                           "clock24=%d\nslsk_auto=%d\ncountry=%s\nslsk_user=%s\nslsk_pass=%s\n"
-                          "slsk_server=%s\n",
+                          "slsk_server=%s\nbg_always=%d\nbg_notify=%d\n",
                           s.theme, s.daynight, s.vis_mode, s.volume, s.fm_freq10, s.fm_static ? 1 : 0,
                           s.mp3_only ? 1 : 0, s.clock24 ? 1 : 0, s.slsk_auto ? 1 : 0, s.country,
-                          s.slsk_user, s.slsk_pass, s.slsk_server);
+                          s.slsk_user, s.slsk_pass, s.slsk_server, s.bg_always ? 1 : 0, s.bg_notify ? 1 : 0);
     if (n > 0)
         file_write_all(path, buf, static_cast<std::size_t>(n));
 }

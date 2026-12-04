@@ -6,6 +6,7 @@
 #pragma once
 
 #include "audio.hpp"
+#include "bgplayer.hpp"
 #include "core.hpp"
 #include "gfx.hpp"
 #include "keyboard.hpp"
@@ -89,7 +90,7 @@ struct ListState
 class App
 {
   public:
-    App(Player &player, RadioBrowser &browser, SlskClient &slsk) noexcept;
+    App(Player &player, BgPlayer &bg, RadioBrowser &browser, SlskClient &slsk) noexcept;
     void init() noexcept;                    // load settings, kick off first listing
     void frame(const PadState &pad) noexcept; // input + draw
 
@@ -199,7 +200,17 @@ class App
     void poll_state() noexcept;
     void save() noexcept;
 
+    // ---- background player routing (ui_bg.cpp) ----
+    bool bg_on() noexcept; // background player is playing what we hear
+    PlayState np_state() noexcept;
+    void np_info(char *station, int scap, char *title, int tcap, char *err, int ecap) noexcept;
+    void set_vol(int v) noexcept;
+    void handoff() noexcept;
+    void draw_bg_panel(Draw &d, const Rect &r) noexcept;
+
     Player &player_;
+    BgPlayer &bg_;
+    BgStatus bgs_{};
     RadioBrowser &browser_;
     SlskClient &slsk_;
     Keyboard keyboard_;

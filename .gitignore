@@ -22,5 +22,8 @@ dist/
 *.prx
 *.pkg
 
+# generated at build time (background player ELF embedded in the app)
+src/generated/
+
 # host preview artifacts
 preview_*.ppm

@@ -34,6 +34,7 @@ enum MenuAction
     MA_SCREENOFF,
     MA_STOP,
     MA_VISFULL,
+    MA_HANDOFF,
 };
 struct MenuEntry
 {
@@ -46,15 +47,16 @@ const MenuEntry kMenu[] = {
     {MA_PAGE0 + PG_LIBRARY, "Library & downloads"}, {MA_PAGE0 + PG_CHAT, "Chat rooms"},
     {MA_PAGE0 + PG_SETTINGS, "Settings"},      {MA_THEME, "Theme"},
     {MA_DAYNIGHT, "Day / night"},              {MA_VISFULL, "Full-screen visualizer"},
-    {MA_SCREENOFF, "Screen off (background play)"}, {MA_STOP, "Stop playback"},
+    {MA_HANDOFF, "Keep playing in games"},     {MA_SCREENOFF, "Screen off (background play)"},
+    {MA_STOP, "Stop playback"},
 };
 constexpr int kMenuCount = static_cast<int>(sizeof(kMenu) / sizeof(kMenu[0]));
 
 const char *kDayNight[3] = {"Auto (console clock)", "Always day", "Always night"};
 } // namespace
 
-App::App(Player &player, RadioBrowser &browser, SlskClient &slsk) noexcept
-    : player_(player), browser_(browser), slsk_(slsk)
+App::App(Player &player, BgPlayer &bg, RadioBrowser &browser, SlskClient &slsk) noexcept
+    : player_(player), bg_(bg), browser_(browser), slsk_(slsk)
 {
     th_ = &theme(0);
 }
@@ -298,9 +300,9 @@ void App::handle_input(const PadState &pad) noexcept
         if (p & kPadCross)
             cfg_.vis_mode = (cfg_.vis_mode + 1) % VIS_COUNT;
         if (p & kPadR2)
-            player_.set_volume(player_.volume() + 5);
+            set_vol(player_.volume() + 5);
         if (p & kPadL2)
-            player_.set_volume(player_.volume() - 5);
+            set_vol(player_.volume() - 5);
         return;
     }
     if (menu_open_)
@@ -353,9 +355,15 @@ void App::handle_input(const PadState &pad) noexcept
                 screen_off_ = true;
                 menu_open_ = false;
             }
+            else if (act == MA_HANDOFF)
+            {
+                handoff();
+                menu_open_ = false;
+            }
             else if (act == MA_STOP)
             {
                 player_.stop();
+                bg_.stop();
                 fm_tuned_ = -1;
                 menu_open_ = false;
             }
@@ -394,7 +402,7 @@ void App::handle_input(const PadState &pad) noexcept
     }
     if (p & (kPadR2 | kPadL2))
     {
-        player_.set_volume(player_.volume() + ((p & kPadR2) ? 5 : -5));
+        set_vol(player_.volume() + ((p & kPadR2) ? 5 : -5));
         std::snprintf(osd_text_, sizeof(osd_text_), "Volume %d%%", player_.volume());
         osd_until_ = ticks_ + 1500;
         cfg_.volume = player_.volume();
@@ -505,6 +513,8 @@ void App::poll_state() noexcept
     th_ = &theme(cfg_.theme);
     pal_ = palette_for(*th_, amb_);
 
+    bg_.status(bgs_);
+
     if (browser_.generation() != listing_gen_)
     {
         listing_gen_ = browser_.generation();
@@ -524,7 +534,7 @@ void App::poll_state() noexcept
 
     // Track history (ICY titles) for the messenger "conversation".
     char title[256];
-    player_.info(nullptr, 0, title, sizeof(title), nullptr, 0);
+    np_info(nullptr, 0, title, sizeof(title), nullptr, 0);
     if (title[0] && std::strcmp(title, last_title_) != 0)
     {
         copy_str(last_title_, sizeof(last_title_), title);
@@ -780,8 +790,8 @@ void App::draw_taskbar(Draw &d) noexcept
     d.fill_alpha(Rect{tray_x, kTaskbarY + 2, 520, kTaskbarH - 2}, rgb(0, 0, 0), 40);
     d.vline(tray_x, kTaskbarY + 6, kTaskbarH - 12, lighten(top, 80));
     char st[160], title[256];
-    player_.info(st, sizeof(st), title, sizeof(title), nullptr, 0);
-    PlayState ps = player_.state();
+    np_info(st, sizeof(st), title, sizeof(title), nullptr, 0);
+    PlayState ps = np_state();
     glyph(d, tray_x + 22, kTaskbarY + 28, 20,
           ps == PlayState::Playing ? G_NOTE : (ps == PlayState::Paused ? G_PAUSE : G_STOP), pal_.taskbar_text);
     const char *line1 = st[0] ? st : "Nothing playing";
@@ -1020,10 +1030,10 @@ Rect App::draw_window(Draw &d, const Rect &o, const char *title) noexcept
         d.round_vgrad(lcd, 10, lighten(p.lcd_bg, 40), p.lcd_bg);
         d.round_frame(lcd, 10, darken(p.border, 30));
         char st[160], ti[256];
-        player_.info(st, sizeof(st), ti, sizeof(ti), nullptr, 0);
+        np_info(st, sizeof(st), ti, sizeof(ti), nullptr, 0);
         d.text_center(Rect{lcd.x, lcd.y + 6, lcd.w, 26}, ti[0] ? ti : "RadioPS5", p.lcd_text, F_BOLD);
         d.text_center(Rect{lcd.x, lcd.y + 32, lcd.w, 22}, st[0] ? st : title, darken(p.lcd_text, 0), F_SMALL);
-        int pct = player_.state() == PlayState::Playing ? 100 : player_.buffer_percent();
+        int pct = np_state() == PlayState::Playing ? 100 : player_.buffer_percent();
         d.round_fill(Rect{lcd.x + 60, lcd.y + 56, lcd.w - 120, 8}, 4, darken(p.lcd_bg, 40));
         d.round_fill(Rect{lcd.x + 60, lcd.y + 56, (lcd.w - 120) * pct / 100, 8}, 4, darken(p.lcd_text, 0), 160);
         Rect c{o.x + 4, o.y + 100, o.w - 8, o.h - 104};
@@ -1055,7 +1065,7 @@ Rect App::draw_window(Draw &d, const Rect &o, const char *title) noexcept
 
 void App::draw_menu(Draw &d) noexcept
 {
-    Rect m{8, kTaskbarY - 640, 560, 636};
+    Rect m{8, kTaskbarY - 680, 560, 676};
     d.shadow(m, 8, 12, 110);
     d.round_vgrad(m, 8, mix(pal_.taskbar_top, amb_.sky_top, 60), pal_.taskbar_bot, 235);
     d.round_frame(m, 8, rgb(255, 255, 255), 90);
@@ -1078,7 +1088,7 @@ void App::draw_menu(Draw &d) noexcept
         }
         int act = kMenu[i].action;
         int g = act < MA_THEME ? kPageGlyph[act] : act == MA_THEME ? G_STAR : act == MA_DAYNIGHT ? G_GLOBE
-                : act == MA_SCREENOFF ? G_POWER : act == MA_VISFULL ? G_VIS : G_STOP;
+                : act == MA_SCREENOFF ? G_POWER : act == MA_VISFULL ? G_VIS : act == MA_HANDOFF ? G_NOTE : G_STOP;
         glyph(d, row.x + 22, row.y + 19, 22, g, hex(0x1e395b));
         d.text(row.x + 46, row.y + 9, kMenu[i].label, hex(0x1e1e1e), F_BODY);
         char val[64] = {};
@@ -1117,7 +1127,7 @@ void App::draw_screen_off(Draw &d) noexcept
         std::snprintf(t, sizeof(t), "%d:%02d", (now_.hour + 11) % 12 + 1, now_.minute);
     d.text(x, y, t, hex(0x3a3a3a), F_HUGE);
     char st[160], title[256];
-    player_.info(st, sizeof(st), title, sizeof(title), nullptr, 0);
+    np_info(st, sizeof(st), title, sizeof(title), nullptr, 0);
     d.text(x, y + 70, st[0] ? st : "Background play", hex(0x2c2c2c), F_BODY);
     d.text(x, y + 96, title, hex(0x262626), F_SMALL);
     d.text(40, kScreenH - 40, "Screen off - music keeps playing. Press any button to wake.", hex(0x1e1e1e), F_SMALL);
@@ -1129,7 +1139,7 @@ void App::draw_vis_full(Draw &d) noexcept
     d.vgrad(Rect{0, 0, kScreenW, kScreenH}, darken(amb_.sky_top, 200), rgb(0, 0, 0));
     vis_.draw(d, Rect{80, 140, kScreenW - 160, kScreenH - 260}, cfg_.vis_mode, th_->vis);
     char st[160], title[256];
-    player_.info(st, sizeof(st), title, sizeof(title), nullptr, 0);
+    np_info(st, sizeof(st), title, sizeof(title), nullptr, 0);
     d.text_shadow(80, 40, title[0] ? title : (st[0] ? st : "RadioPS5"), rgb(255, 255, 255), rgb(0, 0, 0), F_BIG);
     d.text(80, 90, st, hex(0xa0a8b8), F_BODY);
     d.text(80, kScreenH - 70, vis_name(cfg_.vis_mode), th_->vis.bar_high, F_BOLD);
@@ -1335,8 +1345,8 @@ void App::mini_vis(Draw &d, const Rect &r, int mode) noexcept
 void App::now_playing_box(Draw &d, const Rect &r, bool compact) noexcept
 {
     char st[160], title[256], err[160];
-    player_.info(st, sizeof(st), title, sizeof(title), err, sizeof(err));
-    PlayState ps = player_.state();
+    np_info(st, sizeof(st), title, sizeof(title), err, sizeof(err));
+    PlayState ps = np_state();
     std::uint32_t lcd = pal_.lcd_bg, lt = pal_.lcd_text;
     int rad = th_->chrome == CH_WINAMP || th_->chrome == CH_ZUNE ? 0 : 8;
     d.round_vgrad(r, rad, lighten(lcd, 25), lcd);
@@ -1347,9 +1357,14 @@ void App::now_playing_box(Draw &d, const Rect &r, bool compact) noexcept
                             : ps == PlayState::Error ? "ERROR" : "STOPPED";
     if (!player_.audio_ok() && frame_no_ > 90)
         state_txt = "NO AUDIO OUTPUT";
+    bool bg = bg_on();
+    if (bg)
+        state_txt = ps == PlayState::Playing ? "BACKGROUND PLAYER - PLAYING" : "BACKGROUND PLAYER";
     d.text(r.x + 14, r.y + 10, state_txt, mix(lt, lcd, 80), F_SMALL);
     char meta[64] = {};
-    if (player_.bitrate_kbps())
+    if (bg && bgs_.kbps)
+        std::snprintf(meta, sizeof(meta), "%d kbps", bgs_.kbps);
+    else if (!bg && player_.bitrate_kbps())
         std::snprintf(meta, sizeof(meta), "%d kbps  %d kHz", player_.bitrate_kbps(), player_.source_rate() / 1000);
     d.text(r.x + r.w - 14 - Draw::text_width(meta, F_SMALL), r.y + 10, meta, mix(lt, lcd, 80), F_SMALL);
     d.text_fit(r.x + 14, r.y + 32, st[0] ? st : "Pick a station", r.w - 28, lt, compact ? F_BOLD : F_TITLE);
@@ -1361,7 +1376,16 @@ void App::now_playing_box(Draw &d, const Rect &r, bool compact) noexcept
     if (!compact)
     {
         Rect vb{r.x + 14, r.y + 96, r.w - 28, r.h - 140};
-        if (vb.h > 30)
+        if (bg && vb.h > 30)
+        {
+            char remote[96];
+            std::snprintf(remote, sizeof(remote), "Phone remote: http://%s:9037", bgs_.ip);
+            d.text_fit(vb.x, vb.y + 8, "Playing in the background player.", vb.w, lt, F_BOLD);
+            d.text_fit(vb.x, vb.y + 36, "Safe to start a game - the music keeps going.", vb.w, mix(lt, lcd, 50), F_BODY);
+            d.text_fit(vb.x, vb.y + 64, remote, vb.w, mix(lt, lcd, 50), F_BODY);
+            d.text_fit(vb.x, vb.y + 92, "Song changes pop up as PS5 notifications.", vb.w, mix(lt, lcd, 90), F_SMALL);
+        }
+        else if (vb.h > 30)
             mini_vis(d, vb, cfg_.vis_mode == VIS_VUMETER ? VIS_SPECTRUM : cfg_.vis_mode);
         int pct = ps == PlayState::Playing ? player_.buffer_percent() : player_.buffer_percent();
         d.text(r.x + 14, r.y + r.h - 34, "Buffer", mix(lt, lcd, 80), F_SMALL);

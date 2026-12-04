@@ -336,7 +336,7 @@ void App::draw_chat_yahoo(Draw &d, const Rect &c) noexcept
     d.fill(rc, p.title_bot);
     Rect img{rc.x + 50, rc.y + 10, 200, 150};
     char st[160];
-    player_.info(st, sizeof(st), nullptr, 0, nullptr, 0);
+    np_info(st, sizeof(st), nullptr, 0, nullptr, 0);
     avatar(d, img, st[0] ? st : "Radio", 4);
     Rect rows{rc.x + 6, img.y + img.h + 14, rc.w - 12, rc.h - (img.h + 14) - 170};
     d.fill(rows, p.list);
@@ -438,7 +438,7 @@ void App::draw_chat_msn(Draw &d, const Rect &c) noexcept
     d.text(pic.x + pic.w + 16, pic.y + 4, slsk_.username(), p.text, F_TITLE);
     d.text(pic.x + pic.w + 16, pic.y + 40, "(Online)", p.text_dim, F_SMALL);
     char st[160];
-    player_.info(nullptr, 0, st, sizeof(st), nullptr, 0);
+    np_info(nullptr, 0, st, sizeof(st), nullptr, 0);
     d.text_fit(pic.x + pic.w + 16, pic.y + 60, st[0] ? st : "<Share a quick message>", left.w - pic.w - 50, p.text_dim, F_SMALL);
     // Rooms group.
     int y = pic.y + pic.h + 20;
