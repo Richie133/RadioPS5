@@ -2,16 +2,21 @@
   "ageLevel": {
     "default": 0
   },
+  "amm": {
+    "multimapVaRangeInGib": 512,
+    "pagetableMemorySizeInMib": 256,
+    "vaRangeInGib": 512
+  },
   "applicationCategoryType": 0,
   "applicationDrmType": "free",
-  "attribute": 0,
+  "attribute": 1644167168,
   "attribute2": 0,
-  "attribute3": 0,
+  "attribute3": 1048576,
   "conceptId": "99480",
   "contentBadgeType": 1,
   "contentId": "UP9000-PPSA99480_00-RADIOPS500000000",
-  "contentVersion": "01.100.000",
-  "downloadDataSize": 8192,
+  "contentVersion": "01.101.000",
+  "downloadDataSize": 256,
   "gameIntent": {
     "permittedIntents": [
       {
@@ -19,13 +24,17 @@
       }
     ]
   },
+  "kernel": {
+    "cpuPageTableSize": 268435456,
+    "gpuPageTableSize": 268435456
+  },
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
       "titleName": "RadioPS5"
     }
   },
-  "masterVersion": "01.10",
+  "masterVersion": "01.11",
   "pubtools": {
     "creationDate": "2026-12-04 00:00:00",
     "loudnessSnd0": "-28.00",

@@ -6,9 +6,10 @@ glossy Aero glass, MSN / Yahoo! / Xfire messenger modes, a walnut hi‑fi tuner,
 a Winamp‑style player and more, with a sky that follows your console's clock
 from sunrise to starry night.
 
-> **Beta.** This is an early, AI‑assisted community port. It builds cleanly and
-> the audio/streaming pipeline is tested on a PC, but it has **not yet been
-> tested on a real PS5** — please report what works and what doesn't.
+> **Beta.** This is an early, AI‑assisted community port. 01.000.000 and
+> 01.100.000 failed to start on a PS5 ("Can't start the game or app"); 01.101.000
+> fixes the cause (see the release notes). Beyond start-up, the audio and
+> streaming pipeline has been tested on a PC — please report what works.
 
 Title ID: **PPSA99480** · License: **GPL‑3.0‑or‑later**
 
