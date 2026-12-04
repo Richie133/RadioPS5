@@ -1,0 +1,13 @@
+{
+  "titleid": "PPSA99480",
+  "name": "RadioPS5",
+  "kind": "app",
+  "description": "2009-style internet radio for PS5: 50,000+ radio-browser.info stations, an FM tuner with static, VLC visualizations, Soulseek music search, downloads and chat rooms, 9 themes (Aero, Radio, MSN, Yahoo!, Xfire, Winamp, LimeWire, iTunes, Zune), a day/night cycle, custom keyboard and background play.",
+  "license": "GPL-3.0",
+  "author": "Richie133",
+  "version": "01.000.000",
+  "source_repo": "https://github.com/Richie133/RadioPS5",
+  "artifact_url": "https://github.com/Richie133/RadioPS5/releases/download/01.000.000/PPSA99480.zip",
+  "sha256": "acc40898c39364f161fc4a6dcee685c47ebda1eb3d1021e3bb97a5c0edd68e1b",
+  "icon_url": "https://raw.githubusercontent.com/Richie133/RadioPS5/01.000.000/sce_sys/icon0.png"
+}
