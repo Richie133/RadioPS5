@@ -11,6 +11,8 @@
 
 #include "platform.hpp"
 
+#include <errno.h>
+
 #if defined(__PROSPERO__)
 // The app links libSceNet/libSceSsl/libSceHttp2 directly (FBNeo PS5 and
 // fceuxs5 load them as native titles); the background-player payload
@@ -346,12 +348,14 @@ bool HttpStream::open_plain(const Url &u, bool want_icy, char *redirect, int red
     Ip4 ip;
     if (!resolve_cached(u.host, ip))
     {
+        log_line("http: DNS lookup for %s failed", u.host);
         copy_str(error, sizeof(error), "DNS lookup failed");
         return false;
     }
     fd_ = net_connect(ip, u.port);
     if (fd_ < 0)
     {
+        log_line("http: connect to %s failed, errno %d", u.host, errno);
         copy_str(error, sizeof(error), "Connect failed");
         return false;
     }
@@ -364,6 +368,7 @@ bool HttpStream::open_plain(const Url &u, bool want_icy, char *redirect, int red
         if (r < 0 || now_ms() > deadline || (abort_ && *abort_))
         {
             copy_str(error, sizeof(error), r < 0 ? "Connection refused" : "Connect timed out");
+            log_line("http: %s %s (errno %d)", u.host, error, errno);
             close();
             return false;
         }
@@ -386,6 +391,7 @@ bool HttpStream::open_plain(const Url &u, bool want_icy, char *redirect, int red
         int w = net_send(fd_, req + sent, n - sent);
         if (w < 0 || now_ms() > deadline || (abort_ && *abort_))
         {
+            log_line("http: send to %s failed after %d/%d bytes, errno %d", u.host, sent, n, errno);
             copy_str(error, sizeof(error), "Send failed");
             close();
             return false;

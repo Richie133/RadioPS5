@@ -7,8 +7,8 @@ a Winamp‑style player and more, with a sky that follows your console's clock
 from sunrise to starry night.
 
 > **Beta.** This is an early, AI‑assisted community port. Earlier builds failed
-> to start on a PS5 ("Can't start the game or app"); 01.102.000 fixes every
-> start-up problem found so far (see *What's new*). Beyond start-up, the audio
+> to start on a PS5 ("Can't start the game or app"); 01.102.000 fixed start-up and
+> 01.103.000 fixes networking (see *What's new*). Beyond start-up, the audio
 > and streaming pipeline has been tested on a PC — please report what works.
 > If it still won't start, send **`/data/RadioPS5/log.txt`**.
 
@@ -117,6 +117,17 @@ The phone remote has no password, so anyone on your home network can use it.
 | **Options** | Start menu: pages, theme, day/night, stop playback |
 | On the FM dial | Left / Right tunes 0.1 MHz |
 | Keyboard | Cross type · Square delete · Triangle space · L1 shift · R1 symbols · Options done · Circle cancel |
+
+## What's new in 01.103.000
+
+- **Internet radio, FM and Soulseek now connect on a PS5.** Connections were
+  treated as open before the network handshake had finished. The PS5 then
+  refused the request ("Directory unreachable (Send failed)"), and the
+  Soulseek login was never sent. The app now waits until the connection is
+  really open.
+- Network failures are written to `/data/RadioPS5/log.txt` with the system
+  error code, and Soulseek connections time out after 15 s instead of
+  waiting forever.
 
 ## What's new in 01.102.000
 
