@@ -20,8 +20,16 @@ namespace
 {
 void set_nonblock(int fd) noexcept
 {
+    // The console's fcntl works for sockets in native titles that have run on
+    // hardware; if it is refused, SO_NBIO is the console's own switch
+    // (fceuxs5's netfs_shims_ps5.cpp does the same).
     int flags = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    if (flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0)
+        return;
+#if defined(__PROSPERO__) || defined(__FreeBSD__)
+    int on = 1;
+    setsockopt(fd, SOL_SOCKET, 0x1200 /* SO_NBIO */, &on, sizeof(on));
+#endif
 }
 
 sockaddr_in make_addr(const Ip4 &ip, std::uint16_t port) noexcept

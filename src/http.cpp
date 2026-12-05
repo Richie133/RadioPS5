@@ -12,8 +12,33 @@
 #include "platform.hpp"
 
 #if defined(__PROSPERO__)
-// libSceHttp2/libSceSsl/libSceNet are resolved at runtime (see sys_sym) so the
-// app still launches if they are unavailable; HTTPS then falls back to HTTP.
+// The app links libSceNet/libSceSsl/libSceHttp2 directly (FBNeo PS5 and
+// fceuxs5 load them as native titles); the background-player payload
+// (RPS_DAEMON) resolves them with dlopen instead.
+#ifndef RPS_DAEMON
+extern "C"
+{
+    int sceNetInit();
+    int sceNetPoolCreate(const char *, int, int);
+    int sceSslInit(std::size_t);
+    int sceHttp2Init(int, int, std::size_t, int);
+    int sceHttp2CreateTemplate(int, const char *, int, int);
+    int sceHttp2CreateRequestWithURL(int, const char *, const char *, std::uint64_t);
+    int sceHttp2DeleteRequest(int);
+    int sceHttp2SendRequest(int, const void *, std::size_t);
+    int sceHttp2GetStatusCode(int, int *);
+    int sceHttp2ReadData(int, void *, std::size_t);
+    int sceHttp2AbortRequest(int);
+    int sceHttp2AddRequestHeader(int, const char *, const char *, std::uint32_t);
+    int sceHttp2GetAllResponseHeaders(int, char **, std::size_t *);
+    int sceHttp2SetRecvTimeOut(int, std::uint32_t);
+    int sceHttp2SetConnectTimeOut(int, std::uint32_t);
+    int sceHttp2SetResolveTimeOut(int, std::uint32_t);
+}
+#define RPS_SYM(module, name) reinterpret_cast<void *>(&::name)
+#else
+#define RPS_SYM(module, name) sys_sym(module, #name)
+#endif
 namespace
 {
 using NetInitFn = int (*)();
@@ -45,17 +70,6 @@ struct H2Api
 };
 H2Api g_h2;
 } // namespace
-#define sceHttp2CreateRequestWithURL g_h2.create_request
-#define sceHttp2DeleteRequest g_h2.delete_request
-#define sceHttp2SendRequest g_h2.send
-#define sceHttp2GetStatusCode g_h2.status
-#define sceHttp2ReadData g_h2.read
-#define sceHttp2AbortRequest g_h2.abort
-#define sceHttp2AddRequestHeader g_h2.add_header
-#define sceHttp2GetAllResponseHeaders g_h2.all_headers
-#define sceHttp2SetRecvTimeOut g_h2.recv_timeout
-#define sceHttp2SetConnectTimeOut g_h2.connect_timeout
-#define sceHttp2SetResolveTimeOut g_h2.resolve_timeout
 #endif
 
 namespace rps
@@ -75,10 +89,11 @@ DnsEntry g_dns[16];
 int g_dns_next = 0;
 Mutex *g_dns_mutex = nullptr;
 
+// Namespace-scope (constructed before main): no __cxa_guard_* imports.
+Mutex g_dns_lock;
 Mutex &dns_mutex() noexcept
 {
-    static Mutex m;
-    return m;
+    return g_dns_lock;
 }
 
 bool resolve_cached(const char *host, Ip4 &ip) noexcept
@@ -132,10 +147,10 @@ const char *header_value(const char *line) noexcept
 }
 
 #if defined(__PROSPERO__)
+Mutex g_tls_lock;
 Mutex &tls_mutex() noexcept
 {
-    static Mutex m;
-    return m;
+    return g_tls_lock;
 }
 int g_tls_tmpl = -2; // -2 = not tried, -1 = unavailable
 
@@ -145,23 +160,24 @@ int tls_template() noexcept
     if (g_tls_tmpl != -2)
         return g_tls_tmpl;
     g_tls_tmpl = -1;
-    auto net_init = reinterpret_cast<NetInitFn>(sys_sym("libSceNet.sprx", "sceNetInit"));
-    auto pool_create = reinterpret_cast<NetPoolCreateFn>(sys_sym("libSceNet.sprx", "sceNetPoolCreate"));
-    auto ssl_init = reinterpret_cast<SslInitFn>(sys_sym("libSceSsl.sprx", "sceSslInit"));
-    auto h2_init = reinterpret_cast<H2InitFn>(sys_sym("libSceHttp2.sprx", "sceHttp2Init"));
-    auto h2_tmpl = reinterpret_cast<H2TmplFn>(sys_sym("libSceHttp2.sprx", "sceHttp2CreateTemplate"));
-    const char *m = "libSceHttp2.sprx";
-    g_h2.create_request = reinterpret_cast<H2ReqFn>(sys_sym(m, "sceHttp2CreateRequestWithURL"));
-    g_h2.delete_request = reinterpret_cast<H2IdFn>(sys_sym(m, "sceHttp2DeleteRequest"));
-    g_h2.send = reinterpret_cast<H2SendFn>(sys_sym(m, "sceHttp2SendRequest"));
-    g_h2.status = reinterpret_cast<H2StatusFn>(sys_sym(m, "sceHttp2GetStatusCode"));
-    g_h2.read = reinterpret_cast<H2ReadFn>(sys_sym(m, "sceHttp2ReadData"));
-    g_h2.abort = reinterpret_cast<H2IdFn>(sys_sym(m, "sceHttp2AbortRequest"));
-    g_h2.add_header = reinterpret_cast<H2HeaderFn>(sys_sym(m, "sceHttp2AddRequestHeader"));
-    g_h2.all_headers = reinterpret_cast<H2AllHeadersFn>(sys_sym(m, "sceHttp2GetAllResponseHeaders"));
-    g_h2.recv_timeout = reinterpret_cast<H2TimeoutFn>(sys_sym(m, "sceHttp2SetRecvTimeOut"));
-    g_h2.connect_timeout = reinterpret_cast<H2TimeoutFn>(sys_sym(m, "sceHttp2SetConnectTimeOut"));
-    g_h2.resolve_timeout = reinterpret_cast<H2TimeoutFn>(sys_sym(m, "sceHttp2SetResolveTimeOut"));
+    auto net_init = reinterpret_cast<NetInitFn>(RPS_SYM("libSceNet.sprx", sceNetInit));
+    auto pool_create = reinterpret_cast<NetPoolCreateFn>(RPS_SYM("libSceNet.sprx", sceNetPoolCreate));
+    auto ssl_init = reinterpret_cast<SslInitFn>(RPS_SYM("libSceSsl.sprx", sceSslInit));
+    auto h2_init = reinterpret_cast<H2InitFn>(RPS_SYM("libSceHttp2.sprx", sceHttp2Init));
+    auto h2_tmpl = reinterpret_cast<H2TmplFn>(RPS_SYM("libSceHttp2.sprx", sceHttp2CreateTemplate));
+    [[maybe_unused]] const char *m = "libSceHttp2.sprx";
+    g_h2.create_request = reinterpret_cast<H2ReqFn>(RPS_SYM(m, sceHttp2CreateRequestWithURL));
+    g_h2.delete_request = reinterpret_cast<H2IdFn>(RPS_SYM(m, sceHttp2DeleteRequest));
+    g_h2.send = reinterpret_cast<H2SendFn>(RPS_SYM(m, sceHttp2SendRequest));
+    g_h2.status = reinterpret_cast<H2StatusFn>(RPS_SYM(m, sceHttp2GetStatusCode));
+    g_h2.read = reinterpret_cast<H2ReadFn>(RPS_SYM(m, sceHttp2ReadData));
+    g_h2.abort = reinterpret_cast<H2IdFn>(RPS_SYM(m, sceHttp2AbortRequest));
+    g_h2.add_header = reinterpret_cast<H2HeaderFn>(RPS_SYM(m, sceHttp2AddRequestHeader));
+    g_h2.all_headers = reinterpret_cast<H2AllHeadersFn>(RPS_SYM(m, sceHttp2GetAllResponseHeaders));
+    g_h2.recv_timeout = reinterpret_cast<H2TimeoutFn>(RPS_SYM(m, sceHttp2SetRecvTimeOut));
+    g_h2.connect_timeout = reinterpret_cast<H2TimeoutFn>(RPS_SYM(m, sceHttp2SetConnectTimeOut));
+    g_h2.resolve_timeout = reinterpret_cast<H2TimeoutFn>(RPS_SYM(m, sceHttp2SetResolveTimeOut));
+    log_line("starting HTTPS (libSceHttp2)");
     if (!net_init || !pool_create || !ssl_init || !h2_init || !h2_tmpl || !g_h2.create_request ||
         !g_h2.delete_request || !g_h2.send || !g_h2.status || !g_h2.read || !g_h2.abort ||
         !g_h2.add_header || !g_h2.all_headers || !g_h2.recv_timeout || !g_h2.connect_timeout ||
@@ -169,12 +185,9 @@ int tls_template() noexcept
         return -1;
     net_init();
     int pool = pool_create("radiops5", 64 * 1024, 0);
-    if (pool < 0)
-        return -1;
-    int ssl = ssl_init(512 * 1024);
-    if (ssl < 0)
-        return -1;
-    int ctx = h2_init(pool, ssl, 512 * 1024, 4);
+    int ssl = pool >= 0 ? ssl_init(512 * 1024) : -1;
+    int ctx = ssl >= 0 ? h2_init(pool, ssl, 512 * 1024, 4) : -1;
+    log_line("HTTPS: pool %d, ssl %d, http2 %d", pool, ssl, ctx);
     if (ctx < 0)
         return -1;
     int tmpl = h2_tmpl(ctx, kUserAgent, 3, 1); // HTTP/1.1 allowed
@@ -265,8 +278,8 @@ void HttpStream::close() noexcept
 #if defined(__PROSPERO__)
     if (req_ >= 0)
     {
-        sceHttp2AbortRequest(req_);
-        sceHttp2DeleteRequest(req_);
+        g_h2.abort(req_);
+        g_h2.delete_request(req_);
     }
 #endif
     req_ = -1;
@@ -487,36 +500,36 @@ bool HttpStream::open_tls(const char *url, bool want_icy) noexcept
     for (int attempt = 0; attempt < 2; ++attempt)
     {
         bool icy = want_icy && attempt == 0;
-        req_ = sceHttp2CreateRequestWithURL(tmpl, "GET", url, 0);
+        req_ = g_h2.create_request(tmpl, "GET", url, 0);
         if (req_ < 0)
         {
             copy_str(error, sizeof(error), "HTTPS request failed");
             req_ = -1;
             return false;
         }
-        sceHttp2SetResolveTimeOut(req_, 8 * 1000000);
-        sceHttp2SetConnectTimeOut(req_, 8 * 1000000);
-        sceHttp2SetRecvTimeOut(req_, 4 * 1000000);
+        g_h2.resolve_timeout(req_, 8 * 1000000);
+        g_h2.connect_timeout(req_, 8 * 1000000);
+        g_h2.recv_timeout(req_, 4 * 1000000);
         if (icy)
-            sceHttp2AddRequestHeader(req_, "Icy-MetaData", "1", 0);
-        if (sceHttp2SendRequest(req_, nullptr, 0) != 0 || (abort_ && *abort_))
+            g_h2.add_header(req_, "Icy-MetaData", "1", 0);
+        if (g_h2.send(req_, nullptr, 0) != 0 || (abort_ && *abort_))
         {
             copy_str(error, sizeof(error), "HTTPS send failed");
-            sceHttp2DeleteRequest(req_);
+            g_h2.delete_request(req_);
             req_ = -1;
             return false;
         }
-        sceHttp2GetStatusCode(req_, &status);
+        g_h2.status(req_, &status);
         if (status != 200)
         {
             std::snprintf(error, sizeof(error), "HTTPS %d", status);
-            sceHttp2DeleteRequest(req_);
+            g_h2.delete_request(req_);
             req_ = -1;
             return false;
         }
         char *hdr = nullptr;
         std::size_t hsize = 0;
-        bool headers_ok = sceHttp2GetAllResponseHeaders(req_, &hdr, &hsize) == 0 && hdr;
+        bool headers_ok = g_h2.all_headers(req_, &hdr, &hsize) == 0 && hdr;
         if (headers_ok)
         {
             char buf[4096];
@@ -546,7 +559,7 @@ bool HttpStream::open_tls(const char *url, bool want_icy) noexcept
             return true;
         }
         // Without header access we can't find icy-metaint; retry without it.
-        sceHttp2DeleteRequest(req_);
+        g_h2.delete_request(req_);
         req_ = -1;
         if (!icy)
             return false;
@@ -576,7 +589,7 @@ int HttpStream::raw_read(void *buf, int cap) noexcept
     {
         if (abort_ && *abort_)
             return -1;
-        int n = sceHttp2ReadData(req_, buf, static_cast<std::size_t>(cap));
+        int n = g_h2.read(req_, buf, static_cast<std::size_t>(cap));
         if (n < 0)
             return -1;
         return n;

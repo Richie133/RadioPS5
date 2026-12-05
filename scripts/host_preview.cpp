@@ -108,6 +108,14 @@ bool file_write_all(const char *, const void *, std::size_t) noexcept
 void make_dir(const char *) noexcept
 {
 }
+
+void log_line(const char *, ...) noexcept
+{
+}
+bool list_dir(const char *, DirFn, void *) noexcept
+{
+    return false;
+}
 } // namespace rps
 
 using namespace rps;

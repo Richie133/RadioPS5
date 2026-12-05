@@ -6,10 +6,11 @@ glossy Aero glass, MSN / Yahoo! / Xfire messenger modes, a walnut hi‑fi tuner,
 a Winamp‑style player and more, with a sky that follows your console's clock
 from sunrise to starry night.
 
-> **Beta.** This is an early, AI‑assisted community port. 01.000.000 and
-> 01.100.000 failed to start on a PS5 ("Can't start the game or app"); 01.101.000
-> fixes the cause (see the release notes). Beyond start-up, the audio and
-> streaming pipeline has been tested on a PC — please report what works.
+> **Beta.** This is an early, AI‑assisted community port. Earlier builds failed
+> to start on a PS5 ("Can't start the game or app"); 01.102.000 fixes every
+> start-up problem found so far (see *What's new*). Beyond start-up, the audio
+> and streaming pipeline has been tested on a PC — please report what works.
+> If it still won't start, send **`/data/RadioPS5/log.txt`**.
 
 Title ID: **PPSA99480** · License: **GPL‑3.0‑or‑later**
 
@@ -117,13 +118,29 @@ The phone remote has no password, so anyone on your home network can use it.
 | On the FM dial | Left / Right tunes 0.1 MHz |
 | Keyboard | Cross type · Square delete · Triangle space · L1 shift · R1 symbols · Options done · Circle cancel |
 
+## What's new in 01.102.000
+
+- **Start-up fixes.** The eboot now uses the flexible libc heap and the
+  read-only segment layout from the hardware-tested fceuxs5 build.
+- **Safe imports.** The app no longer imports C++ runtime helpers
+  (`__cxa_guard_*`) from system modules; the console refuses to load these.
+- **Direct linking.** HTTPS (Net/SSL/HTTP2) and AudioOut are linked directly
+  instead of being looked up at runtime.
+- **Import check.** Every build now checks its imports against the modules a
+  native title may load (`tools/check_imports.py`) and fails if one would be
+  refused.
+- **Start-up log.** Each launch writes to `/data/RadioPS5/log.txt`, and a
+  notification points there if the display can't open.
+- **Firmware fallbacks.** The music folder scan falls back to `getdents` when
+  `opendir` fails, and sockets fall back to `SO_NBIO` when `fcntl` is refused.
+
 ## Notes & limitations (beta)
 
 - **Codecs:** internet radio plays **MP3** streams (the directory is filtered
   to MP3 by default; toggle in Settings). AAC, Ogg/Opus and HLS streams aren't
   supported yet and show a clear message. Local files: **MP3 and FLAC**.
-- **HTTPS** streams use the console's own network/SSL libraries, loaded at
-  runtime; if they're unavailable RadioPS5 falls back to plain HTTP.
+- **HTTPS** streams use the console's own network/SSL libraries; if they fail
+  to initialise RadioPS5 falls back to plain HTTP.
 - **Soulseek** connects download‑only — it shares nothing from your console.
   A username that isn't taken yet is registered by the Soulseek server on
   first sign‑in. Downloads depend on the other user being reachable.

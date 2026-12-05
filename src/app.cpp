@@ -20,20 +20,27 @@ namespace rps
 {
     if (!platform_init())
     {
+        log_line("platform_init failed - stopping");
+        notify("RadioPS5 couldn't start its display. Details: /data/RadioPS5/log.txt");
         for (;;)
             sleep_ms(1000);
     }
+    log_line("display ready");
     notify("RadioPS5 (beta) - an AI-assisted homebrew port. Support radio-browser.info, VLC and Soulseek!");
 
-    static Player player;
-    static BgPlayer bg;
-    static RadioBrowser browser;
-    static SlskClient slsk;
+    // Heap objects, not function-local statics: those would import the
+    // system's __cxa_guard_* (tools/check_imports.py refuses that mix).
+    log_line("starting players and network threads");
+    Player &player = *new Player();
+    BgPlayer &bg = *new BgPlayer();
+    RadioBrowser &browser = *new RadioBrowser();
+    SlskClient &slsk = *new SlskClient();
     player.start();
     browser.start();
     bg.start();
-    static App app(player, bg, browser, slsk);
+    App &app = *new App(player, bg, browser, slsk);
     app.init();
+    log_line("first frame");
 
     PadState pad;
     const std::uint64_t frame_target = 1000 / 30; // ~30 fps; audio runs on its own thread

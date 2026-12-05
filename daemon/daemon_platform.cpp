@@ -6,6 +6,7 @@
  * Copyright (C) 2026 Richie133
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -238,6 +239,28 @@ bool file_write_all(const char *path, const void *data, std::size_t size) noexce
     bool ok = write(fd, data, size) == static_cast<ssize_t>(size);
     close(fd);
     return ok;
+}
+
+void log_line(const char *fmt, ...) noexcept
+{
+    char path[96];
+    std::snprintf(path, sizeof(path), "%s/radiops5d.log", data_dir());
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0)
+        return;
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = std::vsnprintf(line, sizeof(line) - 2, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        n = 0;
+    if (n > static_cast<int>(sizeof(line)) - 2)
+        n = sizeof(line) - 2;
+    line[n++] = '\n';
+    ssize_t w = write(fd, line, static_cast<std::size_t>(n));
+    (void)w;
+    close(fd);
 }
 
 } // namespace rps

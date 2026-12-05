@@ -47,6 +47,14 @@ void *sys_sym(const char *, const char *) noexcept
 {
     return nullptr;
 }
+
+void log_line(const char *, ...) noexcept
+{
+}
+bool list_dir(const char *, DirFn, void *) noexcept
+{
+    return false;
+}
 } // namespace rps
 
 using namespace rps;

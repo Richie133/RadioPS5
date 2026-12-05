@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <dirent.h>
 #include <sys/stat.h>
 
 #include "mathx.hpp"
@@ -76,23 +75,26 @@ void App::scan_library() noexcept
     if (playing_local_ >= 0 && playing_local_ < static_cast<int>(local_.size()))
         copy_str(playing, sizeof(playing), local_[playing_local_].path);
     const char *dir = download_dir();
-    DIR *dp = opendir(dir);
-    if (!dp)
-        return;
     local_.clear();
-    while (dirent *e = readdir(dp))
+    struct Ctx
     {
-        if (e->d_name[0] == '.' || !audio_ext(e->d_name))
-            continue;
-        LocalFile &f = local_.push_blank();
-        std::snprintf(f.path, sizeof(f.path), "%s/%s", dir, e->d_name);
-        copy_str(f.name, sizeof(f.name), e->d_name);
-        struct stat st;
-        f.size = stat(f.path, &st) == 0 ? static_cast<long long>(st.st_size) : 0;
-        if (local_.size() >= 2000)
-            break;
-    }
-    closedir(dp);
+        App *app;
+        const char *dir;
+        Vec<LocalFile> *out;
+    } ctx{this, dir, &local_};
+    list_dir(
+        dir,
+        [](const char *name, bool is_dir, void *user) {
+            auto *c = static_cast<Ctx *>(user);
+            if (is_dir || name[0] == '.' || !audio_ext(name) || c->out->size() >= 2000)
+                return;
+            LocalFile &f = c->out->push_blank();
+            std::snprintf(f.path, sizeof(f.path), "%s/%s", c->dir, name);
+            copy_str(f.name, sizeof(f.name), name);
+            struct stat st;
+            f.size = stat(f.path, &st) == 0 ? static_cast<long long>(st.st_size) : 0;
+        },
+        &ctx);
     // Sort by name (simple insertion sort; lists are small).
     for (std::size_t i = 1; i < local_.size(); ++i)
         for (std::size_t j = i; j > 0 && strcasecmp(local_[j - 1].name, local_[j].name) > 0; --j)

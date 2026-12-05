@@ -31,7 +31,7 @@ using namespace rps;
 namespace
 {
 constexpr std::uint16_t kPort = 9037;
-constexpr const char *kVersion = "1.1.1";
+constexpr const char *kVersion = "1.2.0";
 
 Player g_player;
 Mutex g_lock;

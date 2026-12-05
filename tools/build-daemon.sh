@@ -20,7 +20,7 @@ if [[ -f $elf && -f $root/src/generated/daemon_elf.h ]] && (( $(stat -c %Y "$elf
     exit 0
 fi
 echo "==> [daemon] Building the background player payload"
-(cd "$root" && "$sdk/bin/prospero-clang++" -std=c++20 -O2 -Wall -Wextra -fno-exceptions -Isrc \
+(cd "$root" && "$sdk/bin/prospero-clang++" -std=c++20 -O2 -Wall -Wextra -fno-exceptions -DRPS_DAEMON -Isrc \
     "${sources[@]}" -o "$out/radiops5d.full.elf")
 "$sdk/bin/prospero-strip" -o "$elf" "$out/radiops5d.full.elf"
 python3 - "$elf" "$root/src/generated/daemon_elf.h" <<'PY'

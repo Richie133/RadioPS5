@@ -74,9 +74,21 @@ bool audio_open() noexcept;
 void audio_output(const std::int16_t *frames) noexcept;
 
 // ---- system libraries ----
-// Resolves a symbol from a console system module loaded at runtime (so a
-// missing/blocked module degrades a feature instead of preventing launch).
+// Background-player payload only (dlopen of a system module). The app links
+// its system modules directly, as native titles that run on consoles do.
 void *sys_sym(const char *module, const char *symbol) noexcept;
+
+// ---- diagnostics ----
+// Appends a line to <data dir>/log.txt (start-up steps and failures), so a
+// console that stops the app leaves something to report.
+void log_line(const char *fmt, ...) noexcept __attribute__((format(printf, 1, 2)));
+
+// ---- folders ----
+// Calls fn(name, is_dir, user) for each entry of a folder (no "." / "..").
+// Tries opendir first and falls back to open(O_DIRECTORY) + getdents, which
+// works where the console's opendir doesn't (FNF PS5 port 0.1.8).
+using DirFn = void (*)(const char *name, bool is_dir, void *user);
+bool list_dir(const char *path, DirFn fn, void *user) noexcept;
 
 // ---- threads ----
 using ThreadFn = void *(*)(void *);

@@ -9,8 +9,11 @@
  */
 #include "platform.hpp"
 
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -60,19 +63,14 @@ extern "C"
     int scePadOpen(std::int32_t user_id, std::int32_t type, std::int32_t index, const void *param);
     int scePadReadState(std::int32_t handle, void *data);
 
-    int sceKernelLoadStartModule(const char *path, std::size_t args, const void *argp, std::uint32_t flags,
-                                 void *opt, int *res);
-    int sceKernelDlsym(int handle, const char *symbol, void **address);
+    // libSceAudioOut, linked directly like fceuxs5 and KamTape (both run on consoles).
+    int sceAudioOutInit();
+    int sceAudioOutOpen(std::int32_t user_id, std::int32_t type, std::int32_t index, std::uint32_t len,
+                        std::uint32_t freq, std::uint32_t param);
+    int sceAudioOutOutput(std::int32_t handle, const void *ptr);
+    int sceAudioOutSetVolume(std::int32_t handle, std::int32_t flag, std::int32_t *vol);
+    int getdents(int fd, char *buf, int nbytes);
 }
-
-namespace
-{
-using AudioInitFn = int (*)();
-using AudioOpenFn = int (*)(std::int32_t, std::int32_t, std::int32_t, std::uint32_t, std::uint32_t, std::uint32_t);
-using AudioOutputFn = int (*)(std::int32_t, const void *);
-using AudioVolumeFn = int (*)(std::int32_t, std::int32_t, std::int32_t *);
-AudioOutputFn g_audio_output = nullptr;
-} // namespace
 
 namespace rps
 {
@@ -141,6 +139,7 @@ char g_download_dir[96] = {};
 
 bool platform_init() noexcept
 {
+    log_line("RadioPS5 starting (data folder %s)", data_dir());
     SceUserServiceInitializeParams params{};
     params.priority = 700;
     sceUserServiceInitialize(&params);
@@ -150,6 +149,7 @@ bool platform_init() noexcept
 
     scePadInit();
     g_pad = scePadOpen(g_user, 0, 0, nullptr);
+    log_line("user %d, pad handle %d", g_user, g_pad);
 
     const std::uint32_t blocks_per_row = (kScreenW + 127U) >> 7;
     for (unsigned x = 0; x < static_cast<unsigned>(kScreenW); ++x)
@@ -165,22 +165,33 @@ bool platform_init() noexcept
 
     sceSystemServiceHideSplashScreen();
     g_video = sceVideoOutOpen(0xff, 0, 0, nullptr);
+    log_line("sceVideoOutOpen: %d", g_video);
     if (g_video < 0)
         return false;
 
     const std::size_t pool = sceKernelGetDirectMemorySize();
     if (pool < kMemoryBytes)
+    {
+        log_line("direct memory too small: %zu", pool);
         return false;
+    }
 
     std::int64_t physical = 0;
-    if (sceKernelAllocateDirectMemory(0, static_cast<std::int64_t>(pool), kMemoryBytes,
-                                      kMemoryAlign, kMemoryTypeWcGarlic, &physical) < 0)
+    int rc = sceKernelAllocateDirectMemory(0, static_cast<std::int64_t>(pool), kMemoryBytes, kMemoryAlign,
+                                           kMemoryTypeWcGarlic, &physical);
+    if (rc < 0)
+    {
+        log_line("sceKernelAllocateDirectMemory: 0x%08x", static_cast<unsigned>(rc));
         return false;
+    }
 
     void *mapped = nullptr;
-    if (sceKernelMapDirectMemory(&mapped, kMemoryBytes, kMapProtection, 0, physical, kMemoryAlign) <
-        0)
+    rc = sceKernelMapDirectMemory(&mapped, kMemoryBytes, kMapProtection, 0, physical, kMemoryAlign);
+    if (rc < 0)
+    {
+        log_line("sceKernelMapDirectMemory: 0x%08x", static_cast<unsigned>(rc));
         return false;
+    }
 
     g_tiled[0] = static_cast<std::uint8_t *>(mapped);
     g_tiled[1] = g_tiled[0] + kFrameBytes;
@@ -197,9 +208,9 @@ bool platform_init() noexcept
     std::uint8_t attribute[80] = {};
     sceVideoOutSetFlipRate(g_video, 0);
     sceVideoOutSetBufferAttribute2(attribute, kPixelFormatRgba8Srgb, 0, kScreenW, kScreenH, 0, 0, 0);
-    if (sceVideoOutRegisterBuffers2(g_video, 0, 0, buffers, 2, attribute, 0, nullptr) < 0)
-        return false;
-    return true;
+    rc = sceVideoOutRegisterBuffers2(g_video, 0, 0, buffers, 2, attribute, 0, nullptr);
+    log_line("sceVideoOutRegisterBuffers2: 0x%08x", static_cast<unsigned>(rc));
+    return rc >= 0;
 }
 
 std::uint32_t *back_buffer() noexcept
@@ -347,81 +358,31 @@ LocalTime local_time() noexcept
     return lt;
 }
 
-void *sys_sym(const char *module, const char *symbol) noexcept
-{
-    struct Loaded
-    {
-        char name[48];
-        int handle;
-    };
-    static Loaded loaded[8];
-    static int count = 0;
-    static Mutex lock;
-    Lock l(lock);
-    int handle = -1;
-    for (int i = 0; i < count; ++i)
-        if (!std::strcmp(loaded[i].name, module))
-            handle = loaded[i].handle;
-    if (handle == -1)
-    {
-        const char *prefixes[] = {"", "/system/common/lib/", "/system/priv/lib/"};
-        for (const char *pre : prefixes)
-        {
-            char path[128];
-            std::size_t a = std::strlen(pre), b = std::strlen(module);
-            if (a + b + 1 > sizeof(path))
-                continue;
-            std::memcpy(path, pre, a);
-            std::memcpy(path + a, module, b + 1);
-            handle = sceKernelLoadStartModule(path, 0, nullptr, 0, nullptr, nullptr);
-            if (handle >= 0)
-                break;
-        }
-        if (count < 8)
-        {
-            std::size_t n = std::strlen(module);
-            if (n > 47)
-                n = 47;
-            std::memcpy(loaded[count].name, module, n);
-            loaded[count].name[n] = '\0';
-            loaded[count].handle = handle < 0 ? -2 : handle;
-            ++count;
-        }
-    }
-    if (handle < 0)
-        return nullptr;
-    void *addr = nullptr;
-    if (sceKernelDlsym(handle, symbol, &addr) != 0)
-        return nullptr;
-    return addr;
-}
-
 bool audio_open() noexcept
 {
-    auto init = reinterpret_cast<AudioInitFn>(sys_sym("libSceAudioOut.sprx", "sceAudioOutInit"));
-    auto open_fn = reinterpret_cast<AudioOpenFn>(sys_sym("libSceAudioOut.sprx", "sceAudioOutOpen"));
-    auto vol_fn = reinterpret_cast<AudioVolumeFn>(sys_sym("libSceAudioOut.sprx", "sceAudioOutSetVolume"));
-    g_audio_output = reinterpret_cast<AudioOutputFn>(sys_sym("libSceAudioOut.sprx", "sceAudioOutOutput"));
-    if (!init || !open_fn || !g_audio_output)
+    const int init = sceAudioOutInit();
+    constexpr int kAlreadyInitialized = static_cast<int>(0x8026000e);
+    if (init < 0 && init != kAlreadyInitialized)
+    {
+        log_line("sceAudioOutInit failed: 0x%08x", static_cast<unsigned>(init));
         return false;
-    init();
-    // 0xff = system user (plays for everyone, like a media app). Type 0 is MAIN,
-    // param 1 = S16 stereo.
-    g_audio = open_fn(0xff, 0, 0, kAudioGrain, kAudioRate, 1);
+    }
+    // 0xff = system user (as fceuxs5/KamTape), type 0 = MAIN, param 1 = S16 stereo.
+    g_audio = sceAudioOutOpen(0xff, 0, 0, kAudioGrain, kAudioRate, 1);
     if (g_audio < 0 && g_user >= 0)
-        g_audio = open_fn(g_user, 0, 0, kAudioGrain, kAudioRate, 1);
+        g_audio = sceAudioOutOpen(g_user, 0, 0, kAudioGrain, kAudioRate, 1);
+    log_line("sceAudioOutOpen: %d", g_audio);
     if (g_audio < 0)
         return false;
     std::int32_t vol[2] = {32768, 32768};
-    if (vol_fn)
-        vol_fn(g_audio, 0x3, vol);
+    sceAudioOutSetVolume(g_audio, 0x3, vol);
     return true;
 }
 
 void audio_output(const std::int16_t *frames) noexcept
 {
-    if (g_audio >= 0 && g_audio_output)
-        g_audio_output(g_audio, frames);
+    if (g_audio >= 0)
+        sceAudioOutOutput(g_audio, frames);
     else
         sceKernelUsleep(kAudioGrain * 1000000u / kAudioRate);
 }
@@ -545,6 +506,82 @@ bool file_write_all(const char *path, const void *data, std::size_t size) noexce
     }
     close(fd);
     return left == 0;
+}
+
+// ---------------------------------------------------------------- log + folders
+
+void log_line(const char *fmt, ...) noexcept
+{
+    static bool started = false; // trivial static: no guard needed
+    char path[96];
+    std::snprintf(path, sizeof(path), "%s/log.txt", data_dir());
+    // Each launch starts a fresh log.
+    int fd = open(path, O_WRONLY | O_CREAT | (started ? O_APPEND : O_TRUNC), 0666);
+    started = true;
+    if (fd < 0)
+        return;
+    char line[512];
+    int n = std::snprintf(line, sizeof(line), "[%7llu] ", static_cast<unsigned long long>(now_ms()));
+    va_list ap;
+    va_start(ap, fmt);
+    int m = std::vsnprintf(line + n, sizeof(line) - static_cast<std::size_t>(n) - 2, fmt, ap);
+    va_end(ap);
+    if (m < 0)
+        m = 0;
+    n += m;
+    if (n > static_cast<int>(sizeof(line)) - 2)
+        n = sizeof(line) - 2;
+    line[n++] = '\n';
+    write(fd, line, static_cast<std::size_t>(n));
+    close(fd);
+}
+
+bool list_dir(const char *path, DirFn fn, void *user) noexcept
+{
+    if (DIR *dp = opendir(path))
+    {
+        while (dirent *e = readdir(dp))
+        {
+            if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+                continue;
+            fn(e->d_name, e->d_type == DT_DIR, user);
+        }
+        closedir(dp);
+        return true;
+    }
+    int fd = open(path, O_RDONLY | O_DIRECTORY, 0);
+    if (fd < 0)
+    {
+        log_line("list_dir(%s): can't open", path);
+        return false;
+    }
+    static bool logged = false;
+    if (!logged)
+    {
+        logged = true;
+        log_line("list_dir(%s): opendir failed, using getdents", path);
+    }
+    alignas(8) char buf[8192];
+    for (;;)
+    {
+        int len = getdents(fd, buf, sizeof(buf));
+        if (len <= 0)
+            break;
+        for (int off = 0; off < len;)
+        {
+            auto *e = reinterpret_cast<dirent *>(buf + off);
+            if (e->d_reclen == 0)
+                break;
+            off += e->d_reclen;
+            if (e->d_fileno == 0)
+                continue;
+            if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+                continue;
+            fn(e->d_name, e->d_type == DT_DIR, user);
+        }
+    }
+    close(fd);
+    return true;
 }
 
 } // namespace rps
